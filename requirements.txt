@@ -1,9 +1,8 @@
-
-
 streamlit
-qdrant-client
+qdrant-client>=1.10
 sentence-transformers
-google-generativeai
+google-genai
 python-dotenv
 pandas
 numpy
+pytest

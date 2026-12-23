@@ -1,0 +1,12 @@
+.env
+.env.example
+.venv/
+venv/
+__pycache__/
+.pytest_cache/
+.streamlit/secrets.toml
+# Local databases
+data/qdrant_db/
+qdrant_data/
+cognee_system/
+cognee_vectors/
