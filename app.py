@@ -1,6 +1,7 @@
 
 import streamlit as st
 import textwrap
+from recall_service import chat_with_recall, get_saved_memories
 
 # ==========================================
 # PAGE CONFIGURATION
@@ -314,6 +315,7 @@ if st.session_state.page == "Chat":
             use_container_width=True
         )
 
+        
         if submitted and prompt.strip():
 
             st.session_state.messages.append({
@@ -321,13 +323,20 @@ if st.session_state.page == "Chat":
                 "content": prompt.strip()
             })
 
+            with st.spinner("Recall is thinking..."):
+                try:
+                    answer = chat_with_recall(prompt.strip())
+                except Exception as e:
+                    answer = f"Something went wrong: {e}"
+
             st.session_state.messages.append({
                 "role": "assistant",
-                "content": "Your question has been received! The AI memory engine will be connected here."
+                "content": answer
             })
 
             st.session_state.suggested = ""
             st.rerun()
+
 
 
 # ==========================================
