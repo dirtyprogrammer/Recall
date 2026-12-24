@@ -182,9 +182,17 @@ python -m pytest test_recall_service.py
 ## 👥 Team
 
 **Developed collaboratively by a team of four.**
+
+
 1.Bibhashree Rajbhandari: https://github.com/bibhashreerajbhandari
+
+
 2.Bidisha Rajbanshi: https://github.com/BidishaRajbanshi
+
+
 3.Santosh Kumar Gupta Rauniyar: https://github.com/santoshkumar-ad24
+
+
 4.Saurav Sah
 
 The project brings together application development, AI memory architecture, persistent storage, and evaluation.
