@@ -8,7 +8,7 @@ from memory_engine import (
     get_ai_client,
     MODEL_NAME,
 )
-from memory_store import get_memory_store
+from memory_store import get_memory_store, DuplicateMemoryError
 
 
 DEFAULT_USER_ID = os.getenv("RECALL_USER_ID", "demo_student")
@@ -32,66 +32,63 @@ def process_conversation(conversation, user_id=DEFAULT_USER_ID):
     results = []
 
     for new_memory in new_memories:
-        existing_memories = store.list_memories(user_id)
-
-        decision = classify_memory(
-            new_memory,
-            existing_memories
+        # Compare with the closest memories only, to save tokens
+        existing_memories = store.search_memories(
+            user_id, new_memory["fact"], top_k=5
         )
 
+        decision = classify_memory(new_memory, existing_memories)
         action = decision.get("action")
 
-        if action == "ADD":
-            saved = store.add_memory(user_id, new_memory)
-
-            results.append({
-                "action": "ADD",
-                "memory": saved
-            })
-
-        elif action == "UPDATE":
-            target_fact = decision.get("target_memory")
-
-            target = next(
-                (
-                    memory
-                    for memory in existing_memories
-                    if _normalize_fact(memory.get("fact", ""))
-                    == _normalize_fact(target_fact or "")
-                ),
-                None
-            )
-
-            if target is None:
-                results.append({
-                    "action": "UPDATE_SKIPPED",
-                    "reason": "Target memory could not be matched."
-                })
-                continue
-
-            updated_memory = resolve_memory_update(
-                target,
-                new_memory
-            )
-
-            saved = store.update_memory(
-                user_id,
-                target["id"],
-                updated_memory
-            )
-
-            results.append({
-                "action": "UPDATE",
-                "memory": saved
-            })
-
-        else:
+        if action == "IGNORE":
             results.append({
                 "action": "IGNORE",
                 "reason": decision.get("reason", "")
             })
+            continue
+
+        target = None
+        if action == "UPDATE":
+            target = _find_target(
+                decision.get("target_memory"), existing_memories
+            )
+
+        if target is None:
+            # ADD, or an UPDATE whose target can't be identified
+            saved = store.add_memory(user_id, new_memory)
+            results.append({"action": "ADD", "memory": saved})
+            continue
+
+        updated_memory = resolve_memory_update(target, new_memory)
+
+        try:
+            saved = store.update_memory(user_id, target["id"], updated_memory)
+        except DuplicateMemoryError:
+            # The new fact is already stored, so remove the outdated one
+            store.delete_memory(user_id, target["id"])
+            saved = None
+
+        results.append({"action": "UPDATE", "memory": saved})
 
     return results
+
+
+def _find_target(target, memories):
+    """Gemini may name the old memory by object, ID or fact text."""
+    if isinstance(target, dict):
+        target = target.get("id") or target.get("fact")
+
+    if not target:
+        return None
+
+    return next(
+        (
+            memory for memory in memories
+            if memory["id"] == target
+            or _normalize_fact(memory["fact"]) == _normalize_fact(target)
+        ),
+        None
+    )
 
 
 def get_relevant_context(query, user_id=DEFAULT_USER_ID, top_k=5):
@@ -165,15 +162,20 @@ def chat_with_recall(message, user_id=DEFAULT_USER_ID):
     if not message or not message.strip():
         return "Please enter a question."
 
+    warning = ""
+
     # 1. Learn from the student's latest message
-    process_conversation(message, user_id)
+    try:
+        process_conversation(message, user_id)
+    except Exception as e:
+        warning = f"\n\n⚠️ Memory was not saved: {e}"
 
     # 2. Retrieve relevant memories
-    memories = get_relevant_context(
-        message,
-        user_id=user_id,
-        top_k=5
-    )
+    try:
+        memories = get_relevant_context(message, user_id=user_id, top_k=5)
+    except Exception as e:
+        memories = []
+        warning += f"\n\n⚠️ Memory could not be read: {e}"
 
     memory_context = "\n".join(
         f"- {memory['fact']}"
@@ -210,4 +212,4 @@ Instructions:
 
     response = generate_with_retry(client, prompt)
 
-    return response.text
+    return response.text + warning

@@ -1,7 +1,11 @@
 
 import streamlit as st
 import textwrap
-from recall_service import chat_with_recall, get_saved_memories
+from recall_service import (
+    chat_with_recall,
+    get_saved_memories,
+    delete_saved_memory,
+)
 
 # ==========================================
 # PAGE CONFIGURATION
@@ -23,9 +27,6 @@ if "page" not in st.session_state:
 
 if "messages" not in st.session_state:
     st.session_state.messages = []
-
-if "memories" not in st.session_state:
-    st.session_state.memories = []
 
 if "suggested" not in st.session_state:
     st.session_state.suggested = ""
@@ -356,7 +357,13 @@ elif st.session_state.page == "My Memory":
 
     st.markdown("### Your saved memories")
 
-    if not st.session_state.memories:
+    try:
+        memories = get_saved_memories()
+    except Exception as e:
+        st.error(f"Could not load memories: {e}")
+        memories = None
+
+    if memories == []:
 
         st.markdown(textwrap.dedent("""
         <div class="memory-card" style="text-align:center; padding:45px;">
@@ -366,15 +373,18 @@ elif st.session_state.page == "My Memory":
         </div>
         """), unsafe_allow_html=True)
 
-    else:
+    elif memories:
 
-        for i, memory in enumerate(st.session_state.memories):
+        for memory in memories:
 
             with st.container(border=True):
-                st.write(memory)
+                st.write(memory["fact"])
+                st.caption(
+                    f"{memory['topic']} · updated {memory['last_updated'][:10]}"
+                )
 
-                if st.button("🗑️ Delete", key=f"delete_{i}"):
-                    st.session_state.memories.pop(i)
+                if st.button("🗑️ Delete", key=f"delete_{memory['id']}"):
+                    delete_saved_memory(memory["id"])
                     st.rerun()
 
     st.markdown("### What Recall can remember")
@@ -421,34 +431,50 @@ elif st.session_state.page == "Learning Progress":
 
     st.divider()
 
+    try:
+        memories = get_saved_memories()
+    except Exception as e:
+        st.error(f"Could not load progress: {e}")
+        memories = []
+
+    topics = {}
+    for memory in memories:
+        name = str(memory["topic"]).strip().title()
+        topics.setdefault(name, []).append(memory)
+
+    updated = sum(m["last_updated"] != m["created_at"] for m in memories)
+    days = {
+        m[key][:10] for m in memories for key in ("created_at", "last_updated")
+    }
+
     c1, c2, c3 = st.columns(3)
 
     cards = [
-        (c1, "📚", "Topics studied"),
-        (c2, "⭐", "Topics improved"),
-        (c3, "🗓️", "Learning sessions")
+        (c1, "📚", "Topics remembered", len(topics)),
+        (c2, "⭐", "Memories updated", updated),
+        (c3, "🗓️", "Active days", len(days))
     ]
 
-    for col, icon, title in cards:
+    for col, icon, title, value in cards:
         with col:
             st.markdown(textwrap.dedent(f"""
             <div class="memory-card">
             <div style="font-size:28px;">{icon}</div>
             <p class="card-description">{title}</p>
-            <h2>--</h2>
-            <p class="card-description">Awaiting learning data</p>
+            <h2>{value}</h2>
             </div>
             """), unsafe_allow_html=True)
 
     st.markdown("### Your learning journey")
 
-    st.markdown(textwrap.dedent("""
-    <div class="memory-card" style="text-align:center; padding:45px;">
-    <div style="font-size:45px;">📈</div>
-    <h3>Your progress will appear here</h3>
-    <p class="card-description">Recall will track the topics you learn, the areas you improve and the concepts you need to practise.</p>
-    </div>
-    """), unsafe_allow_html=True)
+    if not topics:
+        st.info("Tell Recall what you are learning, and your topics will appear here.")
+
+    for name, items in sorted(topics.items()):
+        with st.expander(f"{name} ({len(items)})", expanded=True):
+            for memory in items:
+                st.write(memory["fact"])
+                st.caption(f"Updated {memory['last_updated'][:10]}")
 
 
 # ==========================================
