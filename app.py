@@ -5,6 +5,7 @@ from recall_service import (
     chat_with_recall,
     get_saved_memories,
     delete_saved_memory,
+    delete_all_memories,
 )
 
 # ==========================================
@@ -326,7 +327,10 @@ if st.session_state.page == "Chat":
 
             with st.spinner("Recall is thinking..."):
                 try:
-                    answer = chat_with_recall(prompt.strip())
+                    answer = chat_with_recall(
+                        prompt.strip(),
+                        history=st.session_state.messages[:-1]
+                    )
                 except Exception as e:
                     answer = f"Something went wrong: {e}"
 
@@ -386,6 +390,12 @@ elif st.session_state.page == "My Memory":
                 if st.button("🗑️ Delete", key=f"delete_{memory['id']}"):
                     delete_saved_memory(memory["id"])
                     st.rerun()
+
+        if st.checkbox("I want to erase all my memories", key="confirm_erase"):
+            if st.button("🗑️ Delete all"):
+                delete_all_memories()
+                st.session_state.messages = []
+                st.rerun()
 
     st.markdown("### What Recall can remember")
 
